@@ -167,6 +167,7 @@ Var VerifyResult
       StrCpy $8 1
     ${EndIf}
     FileClose $0
+    ClearErrors ; EOF above is expected and must not poison the next file check
     StrCmp $8 0 +1 ${Failure}
   ${EndIf}
 !macroend

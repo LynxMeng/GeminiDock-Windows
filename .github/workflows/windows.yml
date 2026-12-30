@@ -35,7 +35,6 @@ jobs:
           python -B tests/panel_browser.py
 
   windows:
-    needs: regression
     runs-on: windows-2022
     timeout-minutes: 30
     env:

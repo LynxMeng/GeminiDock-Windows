@@ -125,7 +125,8 @@ class DisposableWindows(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix='gde-r72-')
         self.addCleanup(tmp.cleanup)
-        self.t = Path(tmp.name)
+        # Windows TEMP can be an 8.3 alias. The installer requires canonical paths.
+        self.t = Path(tmp.name).resolve()
         self.env = dict(os.environ, GEMINIDOCK_STATE_DIR=str(self.t/'state'),
                         GEMINIDOCK_PROFILE_DIR=str(self.t/'profile'))
         self.stage = Path(os.environ['GDE_STAGED_APP'])
@@ -170,9 +171,12 @@ class DisposableWindows(unittest.TestCase):
             # Wait for the entire NSIS self-copy uninstall process tree, not just its launcher.
             ps="[Console]::OutputEncoding=[Text.Encoding]::UTF8; "+(
                 "$p=Start-Process -FilePath $env:GDE_TEST_EXE -ArgumentList $env:GDE_TEST_ARGS -Wait -PassThru; exit $p.ExitCode")
-            return subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',ps],
+            result = subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',ps],
                                   env=dict(self.env,GDE_TEST_EXE=str(exe),GDE_TEST_ARGS=args),
-                                  capture_output=True,timeout=180).returncode
+                                  capture_output=True,timeout=180)
+            print(f'{exe.name} exit={result.returncode} root={root.exists()} owned={(root/".gde-owned-v1").exists()} app={(root/"app").exists()} registered={bool(registered())}', flush=True)
+            self.assertFalse(result.stderr, result.stderr)
+            return result.returncode
         def install(upgrade=False):
             return run(self.setup,('/S /ALLOWUPGRADE ' if upgrade else '/S ')+f'/D={root}')
         def uninstall():
@@ -181,7 +185,7 @@ class DisposableWindows(unittest.TestCase):
         menu.mkdir()
         foreign=menu/'卸载.lnk'
         foreign.write_bytes(b'SYNTHETIC NON-LINK')
-        self.assertNotEqual(install(),0)
+        self.assertEqual(install(),3, 'the foreign shortcut must stop registration')
         self.assertEqual(foreign.read_bytes(),b'SYNTHETIC NON-LINK')
         self.assertTrue((root/'.gde-owned-v1').is_file())
         foreign.unlink() # only remove the synthetic fault this test created
