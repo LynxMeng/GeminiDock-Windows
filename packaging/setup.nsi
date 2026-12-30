@@ -240,7 +240,12 @@ Function VerifyRoot
   StrCmp $2 $INSTDIR rootcheck refuse
   rootcheck:
   StrCpy $SetupPhase 22
-  GetFullPathName $1 "$INSTDIR"
+  ; NSIS GetFullPathName can return an empty string for a new destination.
+  ; Win32 canonicalizes the absolute spelling without requiring the leaf to exist.
+  ; Keep the ancestor and reparse checks below independent of this comparison.
+  System::Call 'kernel32::GetFullPathNameW(w "$INSTDIR",i ${NSIS_MAX_STRLEN},w .r1,p0)i.r2'
+  StrCmp $2 0 refuse
+  IntCmp $2 ${NSIS_MAX_STRLEN} refuse +1 refuse
   StrCmp $INSTDIR $1 +1 refuse
   StrCpy $SetupPhase 23
   ${GetParent} $INSTDIR $1
@@ -249,7 +254,7 @@ Function VerifyRoot
   StrCmp $0 "\\" refuse
   StrCpy $0 $INSTDIR
   rootwalk:
-  StrCpy $SetupPhase 24
+    StrCpy $SetupPhase 24
     !insertmacro GuardExisting "$0" refuse
     ${GetParent} $0 $1
     StrCmp $1 "" rootwalkdone
@@ -267,7 +272,7 @@ Function VerifyRoot
   !insertmacro GuardExisting "$INSTDIR\app\.gde-payload-v1" refuse
   IfFileExists "$INSTDIR\.gde-owned-v1" owned checkempty
   owned:
-  StrCpy $SetupPhase 27
+    StrCpy $SetupPhase 27
     FileOpen $0 "$INSTDIR\.gde-owned-v1" r
     IfErrors refuse
     FileRead $0 $1
@@ -276,9 +281,9 @@ Function VerifyRoot
     StrCpy $Owned 1
     Goto ok
   checkempty:
-  StrCpy $SetupPhase 28
+    StrCpy $SetupPhase 28
     StrCmp $SawRegistration 1 refuse
-  StrCpy $SetupPhase 29
+    StrCpy $SetupPhase 29
     ; Absence of the folder is OK; inability to enumerate an existing folder isn't.
     System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR") i .r3 ?e'
     Pop $4
@@ -287,7 +292,7 @@ Function VerifyRoot
       StrCmp $4 3 ok refuse
     ${EndIf}
     ClearErrors
-  StrCpy $SetupPhase 30
+    StrCpy $SetupPhase 30
     FindFirst $0 $1 "$INSTDIR\*.*"
     IfErrors refuse
   next:
@@ -324,12 +329,12 @@ Section "核心程序（内置 x64 Python，必选）" Core
   SetOutPath "$INSTDIR"
   IfErrors refusebackup
   ${If} $Owned == 0
-  StrCpy $SetupPhase 34
+    StrCpy $SetupPhase 34
     ; Claim only the empty root validated above. Keep this marker through
     ; every error, including a first-install rollback with diagnostic remnants.
     !insertmacro RequireAbsent "$INSTDIR\.gde-owned-v1" refusebackup
     ClearErrors
-  StrCpy $SetupPhase 35
+    StrCpy $SetupPhase 35
     FileOpen $0 "$INSTDIR\.gde-owned-v1" w
     IfErrors refusebackup
     FileWrite $0 "GEMINIDOCK-ENHANCED-OWNED-v1"
@@ -342,18 +347,18 @@ Section "核心程序（内置 x64 Python，必选）" Core
     FileClose $0
     StrCmp $1 "GEMINIDOCK-ENHANCED-OWNED-v1" 0 refusebackup
   ${EndIf}
-  StrCpy $SetupPhase 36
+    StrCpy $SetupPhase 36
   SetOutPath "$PLUGINSDIR"
   System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\app") i .r3'
   StrCmp $3 -1 extract
     StrCmp $Owned 1 0 refusebackup
-  StrCpy $SetupPhase 37
+    StrCpy $SetupPhase 37
     FileOpen $0 "$INSTDIR\app\.gde-payload-v1" r
     IfErrors refusebackup
     FileRead $0 $1
     FileClose $0
     StrCmp $1 "GEMINIDOCK-ENHANCED-PAYLOAD-v1" 0 refusebackup
-  StrCpy $SetupPhase 38
+    StrCpy $SetupPhase 38
     ; Silent upgrades require separate, explicit /ALLOWUPGRADE.
     IfSilent 0 upgradeprompt
     ${GetParameters} $7
@@ -366,7 +371,7 @@ Section "核心程序（内置 x64 Python，必选）" Core
     archiveold:
     !insertmacro RequireAbsent "$PrevApp" refusebackup
     ClearErrors
-  StrCpy $SetupPhase 39
+    StrCpy $SetupPhase 39
     Rename "$INSTDIR\app" "$PrevApp"
     IfErrors refusebackup
     StrCpy $HadPrevious 1
@@ -393,7 +398,7 @@ Section "核心程序（内置 x64 Python，必选）" Core
       IfErrors regfailed
     writeun:
     ClearErrors
-  StrCpy $SetupPhase 40
+    StrCpy $SetupPhase 40
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     IfErrors regfailed
     IfFileExists "$INSTDIR\Uninstall.exe" +1 regfailed
@@ -406,7 +411,7 @@ Section "核心程序（内置 x64 Python，必选）" Core
     IfErrors regfailed
     StrCmp $1 77 +1 regfailed
     StrCmp $2 90 +1 regfailed
-  StrCpy $SetupPhase 41
+    StrCpy $SetupPhase 41
     !insertmacro RegStrChecked "InstallLocation" "$INSTDIR"
     !insertmacro RegStrChecked "DisplayName" "GeminiDock-Windows"
     !insertmacro RegStrChecked "DisplayVersion" "0.8.1-preview"
@@ -417,17 +422,17 @@ Section "核心程序（内置 x64 Python，必选）" Core
     ReadRegDWORD $1 HKCU "${ARP}" "NoModify"
     IfErrors regfailed
     StrCmp $1 1 +1 regfailed
-  StrCpy $SetupPhase 42
+    StrCpy $SetupPhase 42
     !insertmacro GuardExisting "$SMPROGRAMS" regfailed
     !insertmacro GuardExisting "${MENU}" regfailed
     ClearErrors
     CreateDirectory "${MENU}"
     IfErrors regfailed
-  StrCpy $SetupPhase 43
+    StrCpy $SetupPhase 43
     !insertmacro EnsureLink "${MENU}\卸载.lnk" "$INSTDIR\Uninstall.exe"
-  StrCpy $SetupPhase 44
+    StrCpy $SetupPhase 44
     !insertmacro EnsureLink "${MENU}\安装目录.lnk" "$INSTDIR\app"
-  StrCpy $SetupPhase 45
+    StrCpy $SetupPhase 45
     !insertmacro EnsureLink "${MENU}\GeminiDock-Windows.lnk" "$INSTDIR\app\Start.cmd"
     Goto success
   regfailed:
