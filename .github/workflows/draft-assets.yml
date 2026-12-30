@@ -1,0 +1,57 @@
+name: Attach tested Windows files to a draft
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing preview tag and empty draft
+        required: true
+        type: string
+      run_id:
+        description: Successful Windows preview run with installer lifecycle enabled
+        required: true
+        type: string
+      installer_sha256:
+        description: Independently checked installer SHA-256
+        required: true
+        type: string
+      portable_sha256:
+        description: Independently checked portable ZIP SHA-256
+        required: true
+        type: string
+permissions: {}
+jobs:
+  attach:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      RUN_ID: ${{ inputs.run_id }}
+      EXE_HASH: ${{ inputs.installer_sha256 }}
+      ZIP_HASH: ${{ inputs.portable_sha256 }}
+    steps:
+      - name: Check tag, draft and run before attaching the two verified binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-preview$ && "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$EXE_HASH" =~ ^[a-f0-9]{64}$ && "$ZIP_HASH" =~ ^[a-f0-9]{64}$ ]]
+          commit="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)"
+          gh release view "$TAG" --json isDraft,isPrerelease,assets |
+            jq -e '.isDraft and .isPrerelease and (.assets | length == 0)'
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" |
+            jq -e --arg sha "$commit" '.head_sha == $sha and .path == ".github/workflows/windows.yml" and .event == "workflow_dispatch" and .conclusion == "success"'
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" |
+            jq -e 'any(.jobs[].steps[]; .name == "Installer lifecycle on a disposable VM" and .conclusion == "success")'
+          gh run download "$RUN_ID" -n GeminiDock-Windows-x64-unsigned -D files
+          cd files
+          exe=GeminiDock-Windows-Setup-x64.exe
+          zip=GeminiDock-Windows-Portable-x64.zip
+          printf '%s  %s\n' "$ZIP_HASH" "$zip" "$EXE_HASH" "$exe" > ../SHA256SUMS.txt
+          sha256sum -c ../SHA256SUMS.txt
+          gh release upload "$TAG" "$zip" "$exe" ../SHA256SUMS.txt
