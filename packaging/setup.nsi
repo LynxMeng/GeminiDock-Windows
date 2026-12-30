@@ -22,7 +22,7 @@ ShowInstDetails show
 ShowUninstDetails show
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_LICENSE "${PAYLOAD}/LICENSE"
+!insertmacro MUI_PAGE_LICENSE "${PAYLOAD}\LICENSE"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
@@ -345,7 +345,7 @@ Section "核心程序（内置 x64 Python，必选）" Core
     ClearErrors
     SetOutPath "$INSTDIR\app"
     IfErrors rollback
-    File /r "${PAYLOAD}/*"
+    File /r "${PAYLOAD}\*"
     IfErrors rollback
     SetOutPath "$PLUGINSDIR"
     IfFileExists "$INSTDIR\app\runtime\python.exe" 0 rollback

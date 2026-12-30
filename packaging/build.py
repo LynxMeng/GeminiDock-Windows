@@ -153,7 +153,8 @@ def main():
         manifest, guards, check = uninstall_inputs(stage)
         result=out/(BASE+'-Setup-x64.exe')
         flag='/D' if os.name=='nt' else '-D'
-        subprocess.run([str(a.makensis),flag+'PAYLOAD='+str(stage),flag+'UNINSTALL_LIST='+str(manifest),flag+'UNINSTALL_GUARDS='+str(guards),flag+'PAYLOAD_CHECK='+str(check),flag+'OUTPUT='+str(result),str(ROOT/'packaging/setup.nsi')],check=True)
+        charset = ['/INPUTCHARSET', 'UTF8'] if os.name=='nt' else ['-INPUTCHARSET', 'UTF8']
+        subprocess.run([str(a.makensis),*charset,flag+'PAYLOAD='+str(stage),flag+'UNINSTALL_LIST='+str(manifest),flag+'UNINSTALL_GUARDS='+str(guards),flag+'PAYLOAD_CHECK='+str(check),flag+'OUTPUT='+str(result),str(ROOT/'packaging/setup.nsi')],check=True)
         if not result.is_file() or result.read_bytes()[:2]!=b'MZ': raise ValueError('missing PE installer')
     for f in sorted(out.iterdir()):
         if f.is_file(): print(sha(f),f.name)
