@@ -537,25 +537,33 @@ Function un.VerifyHash
   StrCpy $1 0 ; provider
   StrCpy $2 0 ; hash
   StrCpy $3 0 ; scratch buffer
+  StrCpy $SetupPhase 70
   System::Call 'kernel32::CreateFileW(w "$VerifyPath",i 0x80000000,i1,p0,i3,i 0x08000000,p0)p.r0'
   StrCmp $0 -1 hashdone
+  StrCpy $SetupPhase 71
   System::Call 'advapi32::CryptAcquireContextW(*p.r1,p0,p0,i24,i 0xF0000000)i.r4'
   StrCmp $4 0 hashcleanup
+  StrCpy $SetupPhase 72
   System::Call 'advapi32::CryptCreateHash(p r1,i 0x800c,p0,i0,*p.r2)i.r4'
   StrCmp $4 0 hashcleanup
+  StrCpy $SetupPhase 73
   System::Alloc 65536
   Pop $3
   StrCmp $3 0 hashcleanup
   hashread:
+    StrCpy $SetupPhase 74
     System::Call 'kernel32::ReadFile(p r0,p r3,i65536,*i.r5,p0)i.r4'
     StrCmp $4 0 hashcleanup
     StrCmp $5 0 hashfinish
+    StrCpy $SetupPhase 75
     System::Call 'advapi32::CryptHashData(p r2,p r3,i r5,i0)i.r4'
     StrCmp $4 0 hashcleanup hashread
   hashfinish:
+    StrCpy $SetupPhase 76
     System::Call 'advapi32::CryptGetHashParam(p r2,i2,p r3,*i 32.r5,i0)i.r4'
     StrCmp $4 0 hashcleanup
     StrCmp $5 32 +1 hashcleanup
+    StrCpy $SetupPhase 77
     StrCpy $6 0
     StrCpy $7 ""
     hashhex:
@@ -567,7 +575,9 @@ Function un.VerifyHash
       IntOp $6 $6 + 1
       IntCmp $6 32 hashcompare hashhex hashcleanup
     hashcompare:
+      StrCpy $SetupPhase 78
       StrCmp $7 $VerifyExpected +1 hashcleanup
+      StrCpy $SetupPhase 79
       StrCpy $VerifyResult "ok"
   hashcleanup:
     ${If} $3 != 0
@@ -586,6 +596,7 @@ FunctionEnd
 Section "Uninstall"
   SetShellVarContext current
   SetRegView 64
+  StrCpy $SetupPhase 50
   !insertmacro LockLifecycle unrefuse
   StrCpy $0 $INSTDIR 2
   StrCmp $0 "\\" unrefuse
@@ -604,18 +615,23 @@ Section "Uninstall"
   !insertmacro GuardExisting "$INSTDIR\bin\geminidock.cmd" unrefuse
   !insertmacro GuardExisting "$INSTDIR\bin\gemini-app-run.cmd" unrefuse
   !insertmacro GuardExisting "$INSTDIR\bin\gd-launch.ps1" unrefuse
+  StrCpy $SetupPhase 51
   !insertmacro CheckStatus unrefuse
+  StrCpy $SetupPhase 52
   !include "${UNINSTALL_GUARDS}"
+  StrCpy $SetupPhase 53
   FileOpen $0 "$INSTDIR\.gde-owned-v1" r
   IfErrors unrefuse
   FileRead $0 $1
   FileClose $0
   StrCmp $1 "GEMINIDOCK-ENHANCED-OWNED-v1" 0 unrefuse
+  StrCpy $SetupPhase 54
   ReadRegStr $2 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\GeminiDockEnhanced" "InstallLocation"
   StrCmp $2 $INSTDIR 0 unrefuse
   IfFileExists "$INSTDIR\app\runtime\python.exe" 0 unrefuse
   ; Preflight application hash/member inventory and shortcut ownership BEFORE
   ; removing configs, registry or files. No traversal of arbitrary user folders.
+  StrCpy $SetupPhase 55
   !insertmacro GuardExisting "$SMPROGRAMS" unrefuse
   !insertmacro GuardExisting "${MENU}" unrefuse
   !insertmacro LinkGuard "${MENU}\卸载.lnk" "$INSTDIR\Uninstall.exe" unrefuse
@@ -623,11 +639,13 @@ Section "Uninstall"
   !insertmacro LinkGuard "${MENU}\GeminiDock-Windows.lnk" "$INSTDIR\app\Start.cmd" unrefuse
   ; Refuse an extended ARP key rather than orphaning/erasing third-party data.
   ClearErrors
+  StrCpy $SetupPhase 56
   EnumRegKey $0 HKCU "${ARP}" 0
   StrCmp $0 "" +1 unrefuse
   StrCpy $1 0
   unregscan:
     ClearErrors
+  StrCpy $SetupPhase 57
     EnumRegValue $0 HKCU "${ARP}" $1
     IfErrors unregscandone
     StrCmp $0 "InstallLocation" unregnext
@@ -639,21 +657,26 @@ Section "Uninstall"
     IntOp $1 $1 + 1
     Goto unregscan
   unregscandone:
+  StrCpy $SetupPhase 58
   !include "${PAYLOAD_CHECK}"
+  StrCpy $SetupPhase 59
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
   ClearErrors
   ExecWait '"$INSTDIR\app\runtime\python.exe" -B -X utf8 "$INSTDIR\app\uninstall.py" --prefix "$INSTDIR\bin" --all' $0
   IfErrors unrefuse
   StrCmp $0 "0" 0 unrefuse
+  StrCpy $SetupPhase 60
   !include "${UNINSTALL_LIST}"
   ; Known inventory deleted; retain root ownership until all critical milestones pass.
   ClearErrors
+  StrCpy $SetupPhase 61
   Delete "$INSTDIR\app\.gde-payload-v1"
   IfErrors unrefuse
   ClearErrors
   RMDir "$INSTDIR\app"
   IfErrors unrestoremarker
+  StrCpy $SetupPhase 62
   RMDir "$INSTDIR\bin" ; a nonempty bin is retained along with the root marker
   ${If} ${FileExists} "${MENU}\卸载.lnk"
     ClearErrors
@@ -677,6 +700,7 @@ Section "Uninstall"
     IfErrors unrefuse
   ${EndIf}
   ClearErrors
+  StrCpy $SetupPhase 63
   DeleteRegValue HKCU "${ARP}" "DisplayName"
   DeleteRegValue HKCU "${ARP}" "DisplayVersion"
   DeleteRegValue HKCU "${ARP}" "UninstallString"
@@ -687,6 +711,7 @@ Section "Uninstall"
   IfErrors unrefuse
   DeleteRegKey /ifempty HKCU "${ARP}"
   ClearErrors
+  StrCpy $SetupPhase 64
   Delete "$INSTDIR\Uninstall.exe"
   IfErrors unrefuse
   ; Archives, unknown files and directories survive. Keep the root marker
@@ -741,7 +766,7 @@ Section "Uninstall"
     FileWrite $0 "GEMINIDOCK-ENHANCED-PAYLOAD-v1"
     FileClose $0
   unrefuse:
-    SetErrorLevel 5
+    !insertmacro FailSetup 5
     MessageBox MB_ICONSTOP "未完成卸载。未递归删除文件。请保留安装目录；先关闭相关程序，移走新增文件或通过原位置重装将旧 app 整体归档，再重试。" /SD IDOK
     Abort
   undid:

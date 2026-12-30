@@ -181,6 +181,12 @@ class DisposableWindows(unittest.TestCase):
             return run(self.setup,('/S /ALLOWUPGRADE ' if upgrade else '/S ')+f'/D={root}')
         def uninstall():
             return run(root/'Uninstall.exe','/S')
+        def direct_uninstall():
+            # NSIS ordinarily returns the parent stub's status. Run a separate
+            # copy with its documented _?= option to read the actual result.
+            copy=self.t/'Uninstall-copy.exe'
+            shutil.copy2(root/'Uninstall.exe', copy)
+            return run(copy,f'/S _?={root}')
         # Inject a foreign link: installation must stop without optional setup or overwriting it.
         menu.mkdir()
         foreign=menu/'卸载.lnk'
@@ -201,12 +207,15 @@ class DisposableWindows(unittest.TestCase):
             self.assertEqual(copies[0].read_text(encoding='ascii'),str(i))
         user=root/'app'/'keep-user.txt'
         user.write_bytes(b'unknown')
-        uninstall() # parent stub exit code alone is not authoritative
+        self.assertEqual(direct_uninstall(),58, "foreign file must fail inventory validation")
         self.assertEqual(user.read_bytes(),b'unknown')
         self.assertEqual(Path(registered()),root)
         self.assertTrue((root/'app/runtime/python.exe').is_file())
         user.unlink()
-        uninstall()
+        actual={f.relative_to(root/'app') for f in (root/'app').rglob('*') if f.is_file()}
+        expected={f.relative_to(self.stage) for f in self.stage.rglob('*') if f.is_file()}
+        self.assertEqual(actual,expected)
+        self.assertEqual(direct_uninstall(),0)
         self.assertFalse((root/'app').exists())
         self.assertIsNone(registered())
         self.assertTrue((root/'.gde-owned-v1').is_file(), 'archive-bearing roots must retain their ownership')
