@@ -215,6 +215,15 @@ class DisposableWindows(unittest.TestCase):
         actual={f.relative_to(root/'app') for f in (root/'app').rglob('*') if f.is_file()}
         expected={f.relative_to(self.stage) for f in self.stage.rglob('*') if f.is_file()}
         self.assertEqual(actual,expected)
+        # A modified known file has the right name and size but a different hash.
+        info=root/'app'/'PACKAGE-INFO.txt'
+        original=info.read_bytes()
+        altered=bytes([original[0] ^ 1])+original[1:]
+        info.write_bytes(altered)
+        self.assertEqual(direct_uninstall(),78, 'modified file must fail SHA-256 verification')
+        self.assertEqual(info.read_bytes(),altered)
+        self.assertEqual(Path(registered()),root)
+        info.write_bytes(original)
         self.assertEqual(direct_uninstall(),0)
         self.assertFalse((root/'app').exists())
         self.assertIsNone(registered())

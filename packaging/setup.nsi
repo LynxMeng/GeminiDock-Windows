@@ -560,8 +560,14 @@ Function un.VerifyHash
     StrCmp $4 0 hashcleanup hashread
   hashfinish:
     StrCpy $SetupPhase 76
-    System::Call 'advapi32::CryptGetHashParam(p r2,i2,p r3,*i 32.r5,i0)i.r4'
+    ; The read buffer is idle after EOF. Reserve its first 32 bytes for
+    ; SHA-256 and the next DWORD for the in/out length required by Win32.
+    IntOp $6 $3 + 32
+    System::Call '*$6(i 32)'
+    System::Call 'advapi32::CryptGetHashParam(p r2,i2,p r3,p r6,i0)i.r4'
     StrCmp $4 0 hashcleanup
+    StrCpy $SetupPhase 80
+    System::Call '*$6(i.r5)'
     StrCmp $5 32 +1 hashcleanup
     StrCpy $SetupPhase 77
     StrCpy $6 0
