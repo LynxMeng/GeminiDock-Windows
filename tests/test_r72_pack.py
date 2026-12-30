@@ -172,7 +172,7 @@ class DisposableWindows(unittest.TestCase):
             ps="[Console]::OutputEncoding=[Text.Encoding]::UTF8; "+(
                 "$p=Start-Process -FilePath $env:GDE_TEST_EXE -ArgumentList $env:GDE_TEST_ARGS -Wait -PassThru; exit $p.ExitCode")
             result = subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',ps],
-                                  env=dict(self.env,GDE_TEST_EXE=str(exe),GDE_TEST_ARGS=args),
+                                  env=dict(self.env,GDE_TEST_EXE=str(exe),GDE_TEST_ARGS=args,GDE_SETUP_DIAGNOSTICS='1'),
                                   capture_output=True,timeout=180)
             print(f'{exe.name} exit={result.returncode} root={root.exists()} owned={(root/".gde-owned-v1").exists()} app={(root/"app").exists()} registered={bool(registered())}', flush=True)
             self.assertFalse(result.stderr, result.stderr)
@@ -185,7 +185,7 @@ class DisposableWindows(unittest.TestCase):
         menu.mkdir()
         foreign=menu/'卸载.lnk'
         foreign.write_bytes(b'SYNTHETIC NON-LINK')
-        self.assertEqual(install(),3, 'the foreign shortcut must stop registration')
+        self.assertEqual(install(),43, 'the foreign shortcut must stop registration')
         self.assertEqual(foreign.read_bytes(),b'SYNTHETIC NON-LINK')
         self.assertTrue((root/'.gde-owned-v1').is_file())
         foreign.unlink() # only remove the synthetic fault this test created

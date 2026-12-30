@@ -61,6 +61,7 @@ class LiveWinFormsUiaTests(unittest.TestCase):
             time.sleep(0.05)
         else:
             cls.proc.kill()
+            cls.proc.wait(timeout=3)
             raise RuntimeError("mock window did not publish hwnd")
 
     @classmethod
@@ -70,6 +71,7 @@ class LiveWinFormsUiaTests(unittest.TestCase):
             cls.proc.wait(timeout=3)
         except Exception:
             cls.proc.kill()
+            cls.proc.wait(timeout=3)
         cls.tmp.cleanup()
 
     def send(self, command):
@@ -250,6 +252,7 @@ class LiveWinFormsUiaTests(unittest.TestCase):
         state = folder / "state.json"
         command = folder / "command.txt"
         proc = subprocess.Popen([str(self.exe), str(state), str(command)])
+        self.addCleanup(self._quit, proc, command)
         deadline = time.time() + 8
         while time.time() < deadline:
             if state.is_file():
@@ -267,11 +270,14 @@ class LiveWinFormsUiaTests(unittest.TestCase):
         self.fail("second mock window did not publish hwnd")
 
     def _quit(self, proc, command):
+        if proc.poll() is not None:
+            return
         try:
             command.write_text("quit", encoding="utf-8")
             proc.wait(timeout=3)
         except Exception:
             proc.kill()
+            proc.wait(timeout=3)
 
     def test_09_restart_invalidates_old_hwnd(self):
         from scripts import identity_probe as probe

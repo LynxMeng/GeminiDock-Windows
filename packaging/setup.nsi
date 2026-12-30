@@ -197,6 +197,15 @@ Var VerifyResult
   ${Loop}
 !macroend
 
+; Optional numeric diagnostics for unattended setup. No paths or account data.
+Var SetupPhase
+!macro FailSetup Default
+  SetErrorLevel ${Default}
+  ReadEnvStr $R9 "GDE_SETUP_DIAGNOSTICS"
+  StrCmp $R9 "1" 0 +2
+  SetErrorLevel $SetupPhase
+!macroend
+
 Function .onInit
   SetShellVarContext current
   SetRegView 64
@@ -204,6 +213,7 @@ Function .onInit
     MessageBox MB_ICONSTOP "本安装包仅包含 Windows x64 Python 运行时。"
     Abort
   ${EndIf}
+  StrCpy $SetupPhase 20
   !insertmacro LockLifecycle busy
   StrCpy $SawRegistration 0
   StrCpy $Owned 0
@@ -211,12 +221,13 @@ Function .onInit
   StrCpy $OptionalFailed 0
   Return
   busy:
-  SetErrorLevel 2
+  !insertmacro FailSetup 2
   Abort
 FunctionEnd
 
 ; Reject arbitrary non-empty directories rather than overwriting user files.
 Function VerifyRoot
+  StrCpy $SetupPhase 21
   ; A pre-existing ARP key without our exact location is a conflict.
   System::Call 'advapi32::RegOpenKeyExW(p 0x80000001,w "${ARP}",i 0,i 0x20119,*p.r8)i.r9'
   StrCmp $9 2 rootcheck
@@ -228,14 +239,17 @@ Function VerifyRoot
   IfErrors refuse
   StrCmp $2 $INSTDIR rootcheck refuse
   rootcheck:
+  StrCpy $SetupPhase 22
   GetFullPathName $1 "$INSTDIR"
   StrCmp $INSTDIR $1 +1 refuse
+  StrCpy $SetupPhase 23
   ${GetParent} $INSTDIR $1
   StrCmp $1 "" refuse
   StrCpy $0 $INSTDIR 2
   StrCmp $0 "\\" refuse
   StrCpy $0 $INSTDIR
   rootwalk:
+  StrCpy $SetupPhase 24
     !insertmacro GuardExisting "$0" refuse
     ${GetParent} $0 $1
     StrCmp $1 "" rootwalkdone
@@ -243,14 +257,17 @@ Function VerifyRoot
     StrCpy $0 $1
     Goto rootwalk
   rootwalkdone:
+  StrCpy $SetupPhase 25
   !insertmacro GuardExisting "$INSTDIR\.gde-owned-v1" refuse
   !insertmacro GuardExisting "$INSTDIR\app" refuse
   !insertmacro GuardExisting "$INSTDIR\bin" refuse
   !insertmacro GuardExisting "$INSTDIR\Uninstall.exe" refuse
+  StrCpy $SetupPhase 26
   !insertmacro CheckStatus refuse
   !insertmacro GuardExisting "$INSTDIR\app\.gde-payload-v1" refuse
   IfFileExists "$INSTDIR\.gde-owned-v1" owned checkempty
   owned:
+  StrCpy $SetupPhase 27
     FileOpen $0 "$INSTDIR\.gde-owned-v1" r
     IfErrors refuse
     FileRead $0 $1
@@ -259,7 +276,9 @@ Function VerifyRoot
     StrCpy $Owned 1
     Goto ok
   checkempty:
+  StrCpy $SetupPhase 28
     StrCmp $SawRegistration 1 refuse
+  StrCpy $SetupPhase 29
     ; Absence of the folder is OK; inability to enumerate an existing folder isn't.
     System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR") i .r3 ?e'
     Pop $4
@@ -268,6 +287,7 @@ Function VerifyRoot
       StrCmp $4 3 ok refuse
     ${EndIf}
     ClearErrors
+  StrCpy $SetupPhase 30
     FindFirst $0 $1 "$INSTDIR\*.*"
     IfErrors refuse
   next:
@@ -286,7 +306,7 @@ Function VerifyRoot
   ok:
     Return
   refuse:
-    SetErrorLevel 2
+    !insertmacro FailSetup 2
     MessageBox MB_ICONSTOP "安装位置或现有登记无法确认。请选择独立目录或先修复旧安装。" /SD IDOK
     Abort
 FunctionEnd
@@ -294,17 +314,22 @@ FunctionEnd
 Section "核心程序（内置 x64 Python，必选）" Core
   SectionIn RO
   Call VerifyRoot
+  StrCpy $SetupPhase 31
   !insertmacro SelectSlot previous $PrevApp $PrevUninstaller refusebackup
+  StrCpy $SetupPhase 32
   !insertmacro SelectSlot failed $FailedApp $R1 refusebackup
+  StrCpy $SetupPhase 33
   InitPluginsDir
   ClearErrors
   SetOutPath "$INSTDIR"
   IfErrors refusebackup
   ${If} $Owned == 0
+  StrCpy $SetupPhase 34
     ; Claim only the empty root validated above. Keep this marker through
     ; every error, including a first-install rollback with diagnostic remnants.
     !insertmacro RequireAbsent "$INSTDIR\.gde-owned-v1" refusebackup
     ClearErrors
+  StrCpy $SetupPhase 35
     FileOpen $0 "$INSTDIR\.gde-owned-v1" w
     IfErrors refusebackup
     FileWrite $0 "GEMINIDOCK-ENHANCED-OWNED-v1"
@@ -317,15 +342,18 @@ Section "核心程序（内置 x64 Python，必选）" Core
     FileClose $0
     StrCmp $1 "GEMINIDOCK-ENHANCED-OWNED-v1" 0 refusebackup
   ${EndIf}
+  StrCpy $SetupPhase 36
   SetOutPath "$PLUGINSDIR"
   System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\app") i .r3'
   StrCmp $3 -1 extract
     StrCmp $Owned 1 0 refusebackup
+  StrCpy $SetupPhase 37
     FileOpen $0 "$INSTDIR\app\.gde-payload-v1" r
     IfErrors refusebackup
     FileRead $0 $1
     FileClose $0
     StrCmp $1 "GEMINIDOCK-ENHANCED-PAYLOAD-v1" 0 refusebackup
+  StrCpy $SetupPhase 38
     ; Silent upgrades require separate, explicit /ALLOWUPGRADE.
     IfSilent 0 upgradeprompt
     ${GetParameters} $7
@@ -338,6 +366,7 @@ Section "核心程序（内置 x64 Python，必选）" Core
     archiveold:
     !insertmacro RequireAbsent "$PrevApp" refusebackup
     ClearErrors
+  StrCpy $SetupPhase 39
     Rename "$INSTDIR\app" "$PrevApp"
     IfErrors refusebackup
     StrCpy $HadPrevious 1
@@ -364,6 +393,7 @@ Section "核心程序（内置 x64 Python，必选）" Core
       IfErrors regfailed
     writeun:
     ClearErrors
+  StrCpy $SetupPhase 40
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     IfErrors regfailed
     IfFileExists "$INSTDIR\Uninstall.exe" +1 regfailed
@@ -376,6 +406,7 @@ Section "核心程序（内置 x64 Python，必选）" Core
     IfErrors regfailed
     StrCmp $1 77 +1 regfailed
     StrCmp $2 90 +1 regfailed
+  StrCpy $SetupPhase 41
     !insertmacro RegStrChecked "InstallLocation" "$INSTDIR"
     !insertmacro RegStrChecked "DisplayName" "GeminiDock-Windows"
     !insertmacro RegStrChecked "DisplayVersion" "0.8.1-preview"
@@ -386,22 +417,26 @@ Section "核心程序（内置 x64 Python，必选）" Core
     ReadRegDWORD $1 HKCU "${ARP}" "NoModify"
     IfErrors regfailed
     StrCmp $1 1 +1 regfailed
+  StrCpy $SetupPhase 42
     !insertmacro GuardExisting "$SMPROGRAMS" regfailed
     !insertmacro GuardExisting "${MENU}" regfailed
     ClearErrors
     CreateDirectory "${MENU}"
     IfErrors regfailed
+  StrCpy $SetupPhase 43
     !insertmacro EnsureLink "${MENU}\卸载.lnk" "$INSTDIR\Uninstall.exe"
+  StrCpy $SetupPhase 44
     !insertmacro EnsureLink "${MENU}\安装目录.lnk" "$INSTDIR\app"
+  StrCpy $SetupPhase 45
     !insertmacro EnsureLink "${MENU}\GeminiDock-Windows.lnk" "$INSTDIR\app\Start.cmd"
     Goto success
   regfailed:
-    SetErrorLevel 3
+    !insertmacro FailSetup 3
     DetailPrint "注册未完成；未运行可选集成。保留归属标记、新 app 及已存在的备份。请关闭程序、解决写入或快捷方式冲突，再在相同位置重装。"
     MessageBox MB_ICONSTOP "安装登记未完成。保留现有文件；请检查卸载程序、当前用户注册表和开始菜单写权限或同名快捷方式，再运行本安装包修复。切勿直接执行备份的卸载程序。" /SD IDOK
     Abort
   refusebackup:
-    SetErrorLevel 2
+    !insertmacro FailSetup 2
     MessageBox MB_ICONSTOP "无法安全升级：归属、备份空位、升级授权或文件占用检查未通过。现有备份不覆盖。" /SD IDOK
     Abort
   rollback:

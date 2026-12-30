@@ -75,10 +75,7 @@ internal sealed class MockAccountWindow : Form
     private void OnTick(object sender, EventArgs e)
     {
         if (!File.Exists(commandPath))
-        {
-            WriteState();
             return;
-        }
         string raw;
         try
         {
@@ -90,9 +87,6 @@ internal sealed class MockAccountWindow : Form
         }
         if (raw.Length == 0)
             return;
-        try { File.Delete(commandPath); }
-        catch (IOException) { return; }
-
         if (raw == "quit")
         {
             Close();
@@ -124,6 +118,8 @@ internal sealed class MockAccountWindow : Form
             HideMenu();
         ApplyLayout();
         WriteState();
+        // Acknowledge only once readers can see the complete new state.
+        File.Delete(commandPath);
     }
 
     private string LabelFor(string id)
@@ -238,8 +234,9 @@ internal sealed class MockAccountWindow : Form
         string tmp = statePath + ".tmp";
         File.WriteAllText(tmp, json, new UTF8Encoding(false));
         if (File.Exists(statePath))
-            File.Delete(statePath);
-        File.Move(tmp, statePath);
+            File.Replace(tmp, statePath, null);
+        else
+            File.Move(tmp, statePath);
     }
 
     [STAThread]
