@@ -43,7 +43,7 @@ jobs:
       PYTHONDONTWRITEBYTECODE: '1'
     defaults:
       run:
-        shell: pwsh
+        shell: powershell
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,6 +54,7 @@ jobs:
       - name: Prepare NSIS
         run: choco install nsis --version=3.11 -y --no-progress
       - name: Build with pinned inputs
+        id: build
         run: |
           $compiler = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
           python -B packaging/build.py --deps build-deps --stage package-stage --out dist --download --makensis $compiler
@@ -61,18 +62,21 @@ jobs:
         run: |
           python -m pip install --no-index --no-deps build-deps/comtypes-1.5.1-py3-none-any.whl
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $failedPatterns = @()
           foreach ($pattern in @('test_public_release.py','test_panel.py','test_r72_native.py','test_r72_manage.py','test_live_winforms_uia.py','test_*wire_gate.py','test_r75_*.py')) {
             python -B -m unittest discover -s tests -p $pattern -v
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ($LASTEXITCODE -ne 0) { $failedPatterns += $pattern }
           }
+          if ($failedPatterns.Count) { throw "Failed test groups $failedPatterns" }
       - name: Check the embedded runtime
+        if: "!cancelled() && steps.build.outcome == 'success'"
         run: |
           $python = '.\package-stage\runtime\python.exe'
           & $python -I -B -X utf8 -c "import desk, geminidock, mcp_server; assert geminidock.VERSION == mcp_server.SERVER_INFO['version'] == '0.8.1-preview'"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & .\package-stage\geminidock.cmd doctor --skip-check
       - name: Installer lifecycle on a disposable VM
-        if: github.event_name == 'workflow_dispatch' && inputs.install_smoke
+        if: "!cancelled() && steps.build.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.install_smoke"
         run: |
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable GitHub-hosted runner required' }
           $env:GDE_EPHEMERAL_WINDOWS = '1'

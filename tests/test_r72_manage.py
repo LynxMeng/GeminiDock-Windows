@@ -155,7 +155,7 @@ class Registrations(unittest.TestCase):
             self.skipTest("Windows PowerShell unavailable; custom fallback not verified")
         policy=subprocess.run([str(ps),"-NoProfile","-NonInteractive","-Command","Get-ExecutionPolicy"],
                               capture_output=True,timeout=15)
-        self.assertEqual(policy.returncode,0)
+        self.assertEqual(policy.returncode,0,policy.stderr)
         if policy.stdout.strip().lower() in (b"restricted",b"allsigned"):
             self.skipTest("Machine policy disallows unsigned local scripts; no bypass")
         argv=["中文 🌙", "x & y", "(hi)!", "x%VALUE%z", ""]
