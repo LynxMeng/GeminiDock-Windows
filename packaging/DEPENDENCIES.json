@@ -1,0 +1,4 @@
+{
+  "python": {"version":"3.14.11", "filename":"python-3.14.11-embed-amd64.zip", "url":"https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip", "sha256":"52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964", "source":"https://www.python.org/downloads/release/python-31411/"},
+  "comtypes": {"version":"1.5.1", "filename":"comtypes-1.5.1-py3-none-any.whl", "url":"https://files.pythonhosted.org/packages/2b/ea/5f07655b0001329174cb335eb57b6dc6b408c4a82c394f41539bdb618bb6/comtypes-1.5.1-py3-none-any.whl", "sha256":"364728c248bab2e5306739b008cebd203fc4d8293c5e3fc70d418e72a6c51be7", "source":"https://pypi.org/project/comtypes/1.5.1/"}
+}

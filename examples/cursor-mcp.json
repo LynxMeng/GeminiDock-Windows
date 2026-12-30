@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "geminidock-win": {
+      "command": "C:/GeminiDock-Windows/runtime/python.exe",
+      "args": ["-B", "C:/GeminiDock-Windows/mcp_server.py"]
+    }
+  }
+}

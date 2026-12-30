@@ -1,0 +1,93 @@
+name: Windows preview
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      install_smoke:
+        description: Run the installer lifecycle test on a fresh GitHub-hosted VM
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Unit and synthetic integration tests
+        run: python -B -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Local Chromium fixture
+        run: |
+          python -m pip install playwright==1.52.0
+          python -B tests/panel_browser.py
+
+  windows:
+    needs: regression
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare NSIS
+        run: choco install nsis --version=3.11 -y --no-progress
+      - name: Build with pinned inputs
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          python -B packaging/build.py --deps build-deps --stage package-stage --out dist --download --makensis $compiler
+      - name: Synthetic Windows checks
+        run: |
+          python -m pip install --no-index --no-deps build-deps/comtypes-1.5.1-py3-none-any.whl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($pattern in @('test_public_release.py','test_panel.py','test_r72_native.py','test_r72_manage.py','test_live_winforms_uia.py','test_*wire_gate.py','test_r75_*.py')) {
+            python -B -m unittest discover -s tests -p $pattern -v
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Check the embedded runtime
+        run: |
+          $python = '.\package-stage\runtime\python.exe'
+          & $python -I -B -X utf8 -c "import desk, geminidock, mcp_server; assert geminidock.VERSION == mcp_server.SERVER_INFO['version'] == '0.8.1-preview'"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\package-stage\geminidock.cmd doctor --skip-check
+      - name: Installer lifecycle on a disposable VM
+        if: github.event_name == 'workflow_dispatch' && inputs.install_smoke
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable GitHub-hosted runner required' }
+          $env:GDE_EPHEMERAL_WINDOWS = '1'
+          $env:GDE_STAGED_APP = (Resolve-Path package-stage).Path
+          $env:GDE_SETUP_EXE = (Resolve-Path dist/GeminiDock-Windows-Setup-x64.exe).Path
+          python -B -m unittest discover -s tests -p 'test_r72_pack.py' -v
+      - name: Checksum release assets
+        run: |
+          $artifacts = Get-ChildItem -File dist | Where-Object { $_.Extension -in '.zip','.exe' }
+          if ($artifacts.Count -ne 2) { throw 'Expected portable and installer' }
+          $artifacts | ForEach-Object {
+            (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name
+          } | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GeminiDock-Windows-x64-unsigned
+          path: dist/*
+          if-no-files-found: error

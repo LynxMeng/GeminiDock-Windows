@@ -1,0 +1,5 @@
+# Replace both paths with the absolute paths to your extracted portable build.
+[mcp_servers.geminidock-win]
+command = "C:/GeminiDock-Windows/runtime/python.exe"
+args = ["-B", "C:/GeminiDock-Windows/mcp_server.py"]
+startup_timeout_sec = 30
